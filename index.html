@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f5f7f5">
+  <meta name="description" content="依天氣、洗標與空閒時間安排洗衣、乾燥與收衣。">
+  <title>DryWise｜洗衣時段規劃</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/css/bootstrap.min.css" rel="stylesheet"
+    integrity="sha384-sRIl4kxILFvY47J16cr9ZwB07vP4J8+LH7qKQnuqkuIAvNWLzeN8tE5YBujZqJLB" crossorigin="anonymous">
+  <link href="./styles.css" rel="stylesheet">
+  <script type="module" src="./app.mjs"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="page-width topbar-inner">
+      <a class="brand" href="./" aria-label="DryWise 首頁">
+        <span class="brand-mark" aria-hidden="true"><span></span></span>
+        DryWise
+      </a>
+      <div class="top-actions">
+        <a href="#forecast">逐時預報</a>
+        <button id="demo" class="button button-quiet" type="button" aria-pressed="false">示範模式</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="page-width">
+    <div class="intro">
+      <div>
+        <h1>洗衣時段規劃</h1>
+        <p>依照天氣、衣物洗標和你的空閒時間，安排開洗到收衣。</p>
+      </div>
+      <div class="weather-pill" id="weather-pill" role="status">正在取得預報</div>
+    </div>
+
+    <div class="planner-grid row">
+      <section class="panel form-panel" aria-labelledby="settings-title">
+        <div class="panel-header">
+          <h2 id="settings-title">洗衣條件</h2>
+        </div>
+        <form id="settings">
+          <fieldset class="form-section">
+            <legend>地點與期限</legend>
+            <label for="location">預報地區</label>
+            <select id="location" class="form-select" required></select>
+            <label for="deadline">最晚收衣時間</label>
+            <input id="deadline" class="form-control" type="datetime-local" required>
+            <p class="hint">排程涵蓋未來 72 小時，使用臺灣時間。</p>
+          </fieldset>
+
+          <fieldset class="form-section">
+            <legend>衣物與乾燥方式</legend>
+            <div id="clothes"></div>
+            <button id="add-clothes" class="button button-text" type="button">＋ 新增衣物種類</button>
+
+            <label for="environment">晾衣環境</label>
+            <select id="environment" class="form-select">
+              <option value="open">開放式陽台</option>
+              <option value="covered">遮蔽陽台</option>
+              <option value="indoor">室內晾衣</option>
+            </select>
+            <label id="indoor-option" class="check-label">
+              <input id="indoor-fallback" class="form-check-input" type="checkbox">
+              也可改為室內晾衣
+            </label>
+
+            <details class="setting-details">
+              <summary>乾衣設備設定</summary>
+              <p class="hint">勾選設備支援的模式，並確認所需時間。</p>
+              <div class="dryer-row">
+                <label class="check-label"><input id="standard" class="form-check-input" type="checkbox"> 一般烘乾</label>
+                <div class="number-field">
+                  <input id="standard-minutes" class="form-control" type="number" min="1" max="720" value="120" aria-label="一般烘乾分鐘數">
+                  <span>分</span>
+                </div>
+              </div>
+              <div class="dryer-row">
+                <label class="check-label"><input id="low" class="form-check-input" type="checkbox"> 低溫烘乾</label>
+                <div class="number-field">
+                  <input id="low-minutes" class="form-control" type="number" min="1" max="720" value="150" aria-label="低溫烘乾分鐘數">
+                  <span>分</span>
+                </div>
+              </div>
+            </details>
+          </fieldset>
+
+          <fieldset class="form-section">
+            <legend>洗程與空閒時間</legend>
+            <label for="wash">洗衣時間</label>
+            <div class="number-field">
+              <input id="wash" class="form-control" type="number" min="1" max="720" value="30" required>
+              <span>分鐘</span>
+            </div>
+            <div class="field-title">可操作時段</div>
+            <p class="hint">開始洗衣、轉移衣物及收衣時，你需要有空。</p>
+            <div id="ranges"></div>
+            <button id="add-range" class="button button-text" type="button">＋ 新增時段</button>
+          </fieldset>
+
+          <div class="form-footer">
+            <p id="form-error" class="form-error" role="alert" hidden></p>
+            <button class="button button-primary w-100" id="calculate" type="submit">計算洗衣排程</button>
+          </div>
+        </form>
+      </section>
+
+      <div class="result-column">
+        <section class="panel result-panel" aria-labelledby="result-title" id="results">
+          <div class="panel-header">
+            <h2 id="result-title" tabindex="-1">建議排程</h2>
+            <span class="secondary-text" id="result-location"></span>
+          </div>
+          <div id="results-body" class="result-body" aria-live="polite" aria-busy="true">
+            <p class="empty-state">正在計算第一份排程…</p>
+          </div>
+        </section>
+
+        <section id="simulation" class="panel simulation-panel" aria-labelledby="simulation-title" hidden>
+          <div class="section-heading">
+            <div>
+              <h2 id="simulation-title">模擬洗衣完成</h2>
+              <p class="hint">調整完成時間，查看後續排程如何改變。</p>
+            </div>
+            <span class="tag">IoT 模擬</span>
+          </div>
+          <form id="simulation-form" class="simulation-form">
+            <label class="visually-hidden" for="finished">模擬完成時間</label>
+            <input id="finished" class="form-control" type="datetime-local" required>
+            <button class="button button-outline" type="submit">送出完成事件</button>
+            <button id="reset-simulation" class="button button-text" type="button" hidden>回到原排程</button>
+          </form>
+        </section>
+
+        <section class="panel forecast-panel" id="forecast" aria-labelledby="forecast-title">
+          <div class="section-heading">
+            <div>
+              <h2 id="forecast-title">逐時預報</h2>
+              <p id="forecast-caption" class="hint">準備取得氣象資料</p>
+            </div>
+            <button id="refresh-weather" class="button button-outline button-small" type="button">更新</button>
+          </div>
+          <div id="forecast-body"></div>
+          <div id="forecast-controls" class="forecast-controls" hidden>
+            <button id="earlier" class="button button-outline button-small" type="button">前一段</button>
+            <button id="later" class="button button-outline button-small" type="button">後一段</button>
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <footer>
+      <span>乾燥時間為規則估算。陽台預報以縣市代表點為準。</span>
+      <a href="https://open-meteo.com/en/docs" target="_blank" rel="noopener noreferrer">氣象資料 Open-Meteo</a>
+    </footer>
+  </main>
+
+  <template id="clothing-template">
+    <div class="clothing-row">
+      <select class="form-select fabric" aria-label="衣物種類">
+        <option value="light">薄衣／排汗衣</option>
+        <option value="cotton">一般棉衣</option>
+        <option value="heavy">厚衣／毛巾</option>
+      </select>
+      <select class="form-select care" aria-label="烘乾限制">
+        <option value="0">可烘乾</option>
+        <option value="1">僅低溫烘乾</option>
+        <option value="2">不可烘乾</option>
+      </select>
+      <button class="remove-row" type="button" aria-label="移除衣物種類">×</button>
+    </div>
+  </template>
+
+  <template id="range-template">
+    <div class="range-row">
+      <select class="form-select range-date" aria-label="套用日期">
+        <option value="">每天</option>
+      </select>
+      <input class="form-control range-start" type="time" aria-label="可操作時段開始時間" required>
+      <span aria-hidden="true">至</span>
+      <input class="form-control range-end" type="time" aria-label="可操作時段結束時間" required>
+      <button class="remove-row" type="button" aria-label="移除可操作時段">×</button>
+    </div>
+  </template>
+</body>
+</html>
