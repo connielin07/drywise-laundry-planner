@@ -1,0 +1,13 @@
+{
+  "name": "drywise-laundry-planner",
+  "private": true,
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "node --test tests/*.test.mjs",
+    "worker:dev": "npm run build && wrangler dev --ip 127.0.0.1",
+    "worker:deploy": "npm run build && wrangler deploy"
+  },
+  "devDependencies": {
+    "wrangler": "4.171.1"
+  }
+}

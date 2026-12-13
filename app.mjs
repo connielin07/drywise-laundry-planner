@@ -2,6 +2,7 @@ import {
   MINUTE, HOUR, RAIN_LIMIT, environments, fabrics, fromLocal, localInput, planLaundry,
 } from './planner.mjs';
 import { demoWeather, loadWeather, locations } from './weather.mjs';
+import { setUpThinQ } from './thinq.mjs';
 
 const $ = (id) => document.getElementById(id);
 const timeFormat = new Intl.DateTimeFormat('zh-TW', {
@@ -118,9 +119,9 @@ function setUp() {
   syncDeviceFields();
 }
 
-function readConfig(now) {
+function readConfig(now, { allowPastDeadline = false } = {}) {
   const deadline = fromLocal($('deadline').value);
-  if (!Number.isFinite(deadline) || deadline <= now || deadline > now + 72 * HOUR) {
+  if (!Number.isFinite(deadline) || (!allowPastDeadline && deadline <= now) || deadline > now + 72 * HOUR) {
     throw new Error('請選擇現在起 72 小時內的收衣期限。');
   }
   const ranges = [...$('ranges').children].map((row) => ({
@@ -169,9 +170,13 @@ function duration(minutes) {
 function appendTimeline(container, plan) {
   const timeline = element('ol', 'timeline');
   const machine = plan.priority === 1;
+  const completionLabels = { thinq: 'LG 回報行程完成', manual: '已確認洗衣完成', simulation: '洗衣完成（模擬）' };
+  const actual = state.completionSource === 'thinq' || state.completionSource === 'manual';
   const steps = [
-    [plan.washStart, '開始洗衣', true],
-    [plan.washEnd, state.finished !== null ? '洗衣完成（模擬）' : '洗衣完成', false],
+    ...(!actual || state.originalStart !== null ? [
+      [plan.washStart, actual ? '首次偵測運轉' : '開始洗衣', !actual],
+    ] : []),
+    [plan.washEnd, completionLabels[state.completionSource] ?? '洗衣完成', false],
     [plan.handoff, machine ? '開始' + methodLabels[plan.method] : methodLabels[plan.method] + ' · 掛衣', true],
     [plan.dry, machine ? '預計烘乾完成' : '預計晾乾', false],
     [plan.collect, '可收衣', true],
@@ -196,8 +201,10 @@ function renderPlan(container, plan, late, alternate) {
     reason = '掛衣至收衣期間，最高降雨機率 ' + plan.rain + '%。';
   }
   const durations = element('div', 'summary-durations');
+  if (!['thinq', 'manual'].includes(state.completionSource)) {
+    durations.append(element('span', '', '洗衣 ' + duration((plan.washEnd - plan.washStart) / MINUTE)));
+  }
   durations.append(
-    element('span', '', '洗衣 ' + duration((plan.washEnd - plan.washStart) / MINUTE)),
     element('span', '', '乾燥約 ' + duration((plan.dry - plan.handoff) / MINUTE)),
     element('span', '', timeFormat.format(plan.collect) + ' 可收衣'),
   );
@@ -228,7 +235,9 @@ function renderAlternatives(container, plans) {
     button.setAttribute('aria-pressed', String(index === state.activePlan));
     button.append(
       element('strong', '', methodLabels[plan.method] + (index === 0 ? ' · 推薦' : '')),
-      element('span', '', '開洗 ' + timeFormat.format(plan.washStart) + ' ／ 收衣 ' + timeFormat.format(plan.collect)),
+      element('span', '', (state.finished === null
+        ? '開洗 ' + timeFormat.format(plan.washStart) : '乾燥 ' + timeFormat.format(plan.handoff))
+        + ' ／ 收衣 ' + timeFormat.format(plan.collect)),
     );
     button.onclick = () => {
       state.activePlan = index;
@@ -255,8 +264,13 @@ function renderResults() {
   const current = plans[state.activePlan] ?? later;
 
   if (state.finished !== null) {
-    body.append(element('p', 'notice neutral', '已收到模擬完成事件，後續排程從 '
-      + timeFormat.format(state.finished) + ' 起重新計算。'));
+    const detail = {
+      thinq: '已依 LG 回報的完成狀態及追蹤時設定的期限重排。',
+      manual: '已依手動確認的完成時間重排。',
+      simulation: '已依模擬完成時間重排。',
+    };
+    body.append(element('p', 'notice neutral', timeFormat.format(state.finished) + ' · '
+      + detail[state.completionSource]));
   }
   if (!best) {
     const notice = element('div', 'notice');
@@ -272,7 +286,7 @@ function renderResults() {
   if (current) renderPlan(body, current, !best, state.activePlan > 0);
   renderAlternatives(body, plans);
 
-  if (current || state.finished !== null) {
+  if ((current || state.finished !== null) && !['thinq', 'manual'].includes(state.completionSource)) {
     $('simulation').hidden = false;
     $('finished').value = localInput(state.finished ?? current.washEnd);
     $('reset-simulation').hidden = state.finished === null;
@@ -316,27 +330,28 @@ function setWeatherStatus(kind, text) {
   pill.textContent = text;
 }
 
-function updatePlan(finished = null, originalStart = null) {
+function updatePlan(finished = null, originalStart = null, source = finished === null ? null : 'simulation') {
   state.finished = finished;
   state.originalStart = originalStart;
+  state.completionSource = source;
   state.activePlan = 0;
   state.result = planLaundry(state.config, state.weather, { now: state.now, finished, originalStart });
   renderResults();
 }
 
-async function calculate({ focus = false } = {}) {
-  if (!$('settings').reportValidity()) return;
+async function calculate({ focus = false, completion = null } = {}) {
+  if (!completion && !$('settings').reportValidity()) return;
   const now = Math.ceil(Date.now() / MINUTE) * MINUTE;
   let config;
   try {
-    config = readConfig(now);
+    config = completion?.config ?? readConfig(now);
   } catch (error) {
     $('form-error').textContent = error.message;
     $('form-error').hidden = false;
     return;
   }
   $('form-error').hidden = true;
-  saveSettings(config);
+  if (!completion) saveSettings(config);
 
   state.request?.abort();
   const request = new AbortController();
@@ -377,7 +392,8 @@ async function calculate({ focus = false } = {}) {
   $('calculate').disabled = false;
   $('refresh-weather').disabled = false;
   $('results-body').setAttribute('aria-busy', 'false');
-  updatePlan();
+  if (completion) updatePlan(completion.finished, completion.observedStart, completion.source);
+  else updatePlan();
   renderForecast();
   if (focus && !state.dirty) {
     $('result-title').focus({ preventScroll: true });
@@ -403,11 +419,14 @@ $('add-range').onclick = () => {
   markDirty();
   row.querySelector('select').focus();
 };
-$('demo').onclick = () => {
-  const mode = !state.demo;
+function setDemo(mode) {
   state.demo = mode;
   $('demo').setAttribute('aria-pressed', String(mode));
   $('demo').textContent = mode ? '離開示範' : '示範模式';
+}
+
+$('demo').onclick = () => {
+  setDemo(!state.demo);
   void calculate();
 };
 $('refresh-weather').onclick = () => void calculate();
@@ -438,3 +457,17 @@ $('reset-simulation').onclick = () => updatePlan();
 
 setUp();
 void calculate();
+setUpThinQ({
+  capturePlan(options) {
+    if (!$('settings').reportValidity()) return null;
+    try {
+      return readConfig(Date.now(), options);
+    } catch {
+      return null;
+    }
+  },
+  onComplete({ config, observedStart = null }, source) {
+    setDemo(false);
+    void calculate({ completion: { config, observedStart, source, finished: Date.now() } });
+  },
+});

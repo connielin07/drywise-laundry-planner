@@ -151,3 +151,23 @@ footer { align-items: baseline; padding: 25px 0 32px; color: var(--muted); font-
   .recommendation { padding: 17px; }
   footer { flex-wrap: wrap; gap: 7px; }
 }
+
+#thinq { scroll-margin-top: 16px; }
+.thinq-content { padding: 0 24px 20px; }
+.thinq-content label { display: block; margin-bottom: 5px; font-size: .875rem; font-weight: 650; }
+.thinq-content .hint { margin-top: 8px; }
+.thinq-form, .thinq-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.thinq-form input { flex: 1 1 170px; }
+.thinq-state { margin: 12px 0; }
+.thinq-actions [aria-pressed="true"] { background: var(--tint); }
+#thinq-confirm { width: min(420px, calc(100% - 32px)); border: 1px solid var(--line); border-radius: 16px; padding: 24px; color: var(--ink); }
+#thinq-confirm::backdrop { background: #103f3970; }
+#thinq-confirm p { margin: 12px 0 18px; }
+#thinq-confirm .thinq-actions { justify-content: end; }
+
+@media (max-width: 520px) {
+  .top-actions a[href="#forecast"] { display: none; }
+}
+@media (max-width: 440px) {
+  .thinq-content { padding-inline: 15px; }
+}

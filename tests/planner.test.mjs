@@ -101,3 +101,13 @@ test('a completion event retains the original wash start and changes subsequent 
   assert.ok(best.handoff >= finished);
   assert.ok(best.collect > original.collect);
 });
+
+test('an older completion event cannot schedule a handoff in the past', () => {
+  const settings = config({ environment: 'indoor', deadline: at(9) });
+  const { best, later } = planLaundry(settings, new Map(), {
+    now: at(10), finished: at(9), originalStart: at(8, 30),
+  });
+  assert.equal(best, null);
+  assert.equal(later.washEnd, at(9));
+  assert.ok(later.handoff >= at(10));
+});

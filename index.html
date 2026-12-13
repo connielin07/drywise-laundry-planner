@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-Hant-TW">
+<html lang="zh-Hant-TW" data-thinq-mode="public">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -20,6 +20,7 @@
       </a>
       <div class="top-actions">
         <a href="#forecast">逐時預報</a>
+        <a id="thinq-entry" href="#thinq" data-worker-url="">連接 LG ThinQ</a>
         <button id="demo" class="button button-quiet" type="button" aria-pressed="false">示範模式</button>
       </div>
     </div>
@@ -106,6 +107,44 @@
       </section>
 
       <div class="result-column">
+        <section class="panel" id="thinq" aria-labelledby="thinq-title">
+          <div class="section-heading">
+            <div>
+              <h2 id="thinq-title">LG ThinQ 洗衣機</h2>
+              <p class="hint" id="thinq-message" role="status">正在確認連線功能。</p>
+            </div>
+            <button id="thinq-disconnect" class="button button-outline button-small" type="button" hidden>中斷連線</button>
+          </div>
+          <form id="thinq-connect" class="thinq-content" hidden autocomplete="off">
+            <label for="thinq-token">LG 個人存取權杖（PAT）</label>
+            <div class="thinq-form">
+              <input id="thinq-token" class="form-control" type="password" maxlength="1024" required autocomplete="off">
+              <button id="thinq-submit" class="button button-primary" type="submit">載入洗衣機</button>
+            </div>
+            <p class="hint">重新整理或關閉分頁會中斷連線。</p>
+            <a class="button button-text" href="https://connect-pat.lgthinq.com/" target="_blank" rel="noopener noreferrer">到 LG 建立權杖</a>
+          </form>
+          <div id="thinq-washer" class="thinq-content" hidden>
+            <label for="thinq-device">選擇洗衣機</label>
+            <select id="thinq-device" class="form-select"></select>
+            <p id="thinq-state" class="thinq-state" role="status"></p>
+            <div class="thinq-actions">
+              <button id="thinq-refresh" class="button button-outline button-small" type="button">更新狀態</button>
+              <button id="thinq-track" class="button button-outline button-small" type="button" aria-pressed="false">追蹤這次洗衣</button>
+              <button id="thinq-complete" class="button button-text" type="button">洗衣已完成</button>
+              <button id="thinq-start" class="button button-primary" type="button" hidden>立即開洗</button>
+            </div>
+            <p id="thinq-start-info" class="hint"></p>
+          </div>
+          <dialog id="thinq-confirm" aria-labelledby="thinq-confirm-title">
+            <h3 id="thinq-confirm-title">確認立即開洗</h3>
+            <p>請先在機旁確認衣物、機門及遠端啟動設定。實際行程由洗衣機決定。</p>
+            <form method="dialog" class="thinq-actions">
+              <button class="button button-outline" autofocus>取消</button>
+              <button id="thinq-confirm-start" class="button button-primary" type="button">確認開洗</button>
+            </form>
+          </dialog>
+        </section>
         <section class="panel result-panel" aria-labelledby="result-title" id="results">
           <div class="panel-header">
             <h2 id="result-title" tabindex="-1">建議排程</h2>
